@@ -62,6 +62,15 @@
     var d = new Date(t), hr = d.getHours();
     return d.getDate() + ' ' + MONTHS[d.getMonth()] + ' ' + d.getFullYear() + ', ' + (hr % 12 === 0 ? 12 : hr % 12) + ':' + two(d.getMinutes()) + (hr < 12 ? ' AM' : ' PM');
   }
+  // The history's When on two lines: the date ("9 Dec"; the year only when it is not this one) over the time ("5:28 PM").
+  // Each line is kept whole (app.css .ln); the detail screens keep the full form of dateTime().
+  function whenLines(iso) {
+    var t = Date.parse(iso || '');
+    if (!t) return null;
+    var d = new Date(t), hr = d.getHours();
+    return [d.getDate() + ' ' + MONTHS[d.getMonth()] + (d.getFullYear() === new Date().getFullYear() ? '' : ' ' + d.getFullYear()),
+            (hr % 12 === 0 ? 12 : hr % 12) + ':' + two(d.getMinutes()) + (hr < 12 ? ' AM' : ' PM')];
+  }
   function duration(ms) {
     var s = Math.floor(Math.max(0, Number(ms) || 0) / 1000);
     return two(Math.floor(s / 3600)) + ':' + two(Math.floor(s % 3600 / 60)) + ':' + two(s % 60);
@@ -137,11 +146,12 @@
       Array.prototype.forEach.call(heads, function (th, i) { th.style.width = Math.floor(give[i]) + 'px'; });
     });
   }
-  // The width of a cell's longest word on one line (a word ends at a space or after - _ › / \ .), measured.
+  // The width of a cell's longest word on one line (a word ends at a space or after - _ › / \ .), measured. A line kept whole
+  // (.ln, the history's When) counts as one word.
   function longest(cell) {
     var most = 0, walk = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT), range = document.createRange(), n, m;
     while ((n = walk.nextNode())) {
-      var re = /[^\s\-_›\/\\.]*[\-_›\/\\.]|[^\s\-_›\/\\.]+/g;
+      var re = n.parentNode && n.parentNode.closest && n.parentNode.closest('.ln') ? /[\s\S]+/g : /[^\s\-_›\/\\.]*[\-_›\/\\.]|[^\s\-_›\/\\.]+/g;
       while ((m = re.exec(n.data))) {
         if (!m[0]) { re.lastIndex++; continue; }
         range.setStart(n, m.index);
@@ -552,7 +562,9 @@
           var j = x.j, s = j.summary;
           // The headline as the PC sent it, nothing added; without one, the state's words.
           var result = s && s.headline ? String(s.headline) : resultWords(j, !!(s && s.partial === true));
-          return [link(jobHash(x.email, j.id), dateTime(j.created) || '-'),
+          var when = whenLines(j.created);
+          return [when ? h('a', { href: jobHash(x.email, j.id) }, h('span', { cls: 'ln', text: when[0] }), h('span', { cls: 'ln', text: when[1] }))
+                       : link(jobHash(x.email, j.id), '-'),
                   [h('div', null, wb(j.set_name || '')), h('div', { cls: 'why' }, wb(j.pc_name || ''))], result, s ? String(num(s.files)) : ''];
         }))
         : line('No export yet.'),

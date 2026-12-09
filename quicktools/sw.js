@@ -2,7 +2,7 @@
 // opens without a connection and says so; it never touches a call to the server (another origin) and never queues
 // anything. A new version is a new cache name: the next open installs it and drops the old one.
 'use strict';
-var VERSION = 'qt-remote-0.28.0-test-sets-2';   // PLAN 40.24 item 107: the export set page; (2) the sets table at phone width, "Partly exported"
+var VERSION = 'qt-remote-0.28.0-test-sets-3';   // PLAN 40.24 item 107: the export set page; (2) the sets table at phone width, "Partly exported"; (3) the history's When on two lines
 var SHELL = [
   './', './index.html', './app.css', './app.js', './config.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png',

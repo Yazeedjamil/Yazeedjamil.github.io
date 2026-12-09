@@ -82,7 +82,10 @@ table.grid { width: 100%; border-collapse: collapse; font-size: 14px; }
 .grid thead th { font-size: 13px; font-weight: 700; color: var(--muted); background: var(--head); border-bottom: 1px solid var(--line); }
 .grid tbody tr + tr td, .grid tbody tr + tr th { border-top: 1px solid var(--line); }
 .grid tbody tr.sub td { border-top: 0; padding-top: 0; }
-.grid .when { min-width: 6em; }
+/* The history's When: the date over the time, each line whole; the column only as wide as its longer line. */
+.grid .when { width: 1%; }
+.grid .when .ln { display: block; white-space: nowrap; }
+.grid .when ~ .result { width: 60%; }
 .grid .num { width: 1%; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tight .grid th, .tight .grid td { overflow-wrap: anywhere; }
 @media (max-width: 420px) { .grid th, .grid td { padding: 9px 8px; } }
