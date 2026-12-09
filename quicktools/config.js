@@ -4,5 +4,5 @@
 // Yazeed's yes (docs\RELEASE-CHECKLIST.md, "Publish the phone page"). Blank = the page says it is not set up yet.
 window.QT_CONFIG = {
   exec: "",
-  version: "0.27.0-test"
+  version: "0.28.0-test"
 };

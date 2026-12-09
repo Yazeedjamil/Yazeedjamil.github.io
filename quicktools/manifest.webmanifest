@@ -1,7 +1,7 @@
 {
   "name": "Quick Tools remote",
   "short_name": "Quick Tools",
-  "description": "Start a Quick Tools export on your own PC from your phone.",
+  "description": "Run a saved Quick Tools export set on your own PC from your phone.",
   "id": "./",
   "start_url": "./",
   "scope": "./",
