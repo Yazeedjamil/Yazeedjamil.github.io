@@ -45,6 +45,7 @@
   function show() {
     clear(main);
     for (var i = 0; i < arguments.length; i++) add(main, arguments[i]);
+    fit();
     try { main.focus({ preventScroll: true }); } catch (e) { /* older browsers */ }
   }
   function load(key, fallback) { try { var v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; } catch (e) { return fallback; } }
@@ -67,13 +68,30 @@
   }
 
   // ---- tables: every list on this page is a plain table ------------------------------------------------------------
-  // cols: [{t: 'Model', cls: 'name'}, ...]; rows: arrays of cells (text or a node).
+  // A cell wraps between words, and in a long name at "-", "_", "›", "/", "\" and "." (a <wbr> after each); a word is broken
+  // inside only when it alone is wider than its column (app.css: overflow-wrap break-word; fit() below for a frame too narrow).
+  function wb(text) {
+    var s = String(text === null || text === undefined ? '' : text), out = [], from = 0;
+    for (var i = 0; i < s.length - 1; i++) {
+      if ('-_›/\\.'.indexOf(s.charAt(i)) >= 0 && /\S/.test(s.charAt(i + 1))) {
+        out.push(document.createTextNode(s.slice(from, i + 1)), document.createElement('wbr'));
+        from = i + 1;
+      }
+    }
+    out.push(document.createTextNode(s.slice(from)));
+    return out;
+  }
+  // cols: [{t: 'Model', cls: 'name'}, ...]; rows: arrays of cells (text or a node), or {full: node} - a line under the row
+  // above it across the whole width (a set's reason).
   function table(label, cols, rows) {
     return h('div', { cls: 'table-wrap' },
       h('table', { cls: 'grid', 'aria-label': label },
         h('thead', null, h('tr', null, cols.map(function (c) { return h('th', { cls: c.cls || null, scope: 'col', text: c.t }); }))),
         h('tbody', null, rows.map(function (r) {
-          return h('tr', null, r.map(function (cell, i) { return h('td', { cls: cols[i].cls || null }, cell === null || cell === undefined ? '' : cell); }));
+          if (!Array.isArray(r)) return h('tr', { cls: 'sub' }, h('td', { colspan: cols.length }, r.full));
+          return h('tr', null, r.map(function (cell, i) {
+            return h('td', { cls: cols[i].cls || null }, cell === null || cell === undefined ? '' : typeof cell === 'string' ? wb(cell) : cell);
+          }));
         }))));
   }
   // Figures: label | value, one per line.
@@ -81,13 +99,67 @@
     return h('div', { cls: 'table-wrap' },
       h('table', { cls: 'grid facts', 'aria-label': label },
         h('tbody', null, pairs.filter(function (p) { return p && p[1] !== '' && p[1] !== null && p[1] !== undefined; }).map(function (p) {
-          return h('tr', null, h('th', { scope: 'row', text: p[0] }), h('td', null, p[1]));
+          return h('tr', null, h('th', { scope: 'row', text: p[0] }), h('td', null, typeof p[1] === 'string' ? wb(p[1]) : p[1]));
         }))));
   }
+  // A table whose longest words cannot all fit its frame side by side (long names on a narrow phone). The browser has then
+  // given each column exactly its longest word; the figure and word columns keep that, and the name columns share what is left,
+  // the narrower name first in full, so only the column with the longest name breaks inside a word, and nothing is ever cut.
+  // Run after each screen is drawn, when the fonts arrive and when the width changes.
+  function fit() {
+    Array.prototype.forEach.call(main.querySelectorAll('.table-wrap'), function (w) {
+      var t = w.querySelector('table'), heads = t ? t.querySelectorAll('thead th') : [];
+      if (!t || !heads.length) return;
+      w.classList.remove('tight');
+      t.style.tableLayout = '';
+      Array.prototype.forEach.call(heads, function (th) { th.style.width = ''; });
+      var room = w.clientWidth;
+      var need = Array.prototype.map.call(heads, function (th, i) {
+        var most = longest(th);
+        Array.prototype.forEach.call(t.tBodies[0] ? t.tBodies[0].rows : [], function (r) {
+          if (r.cells.length === heads.length) most = Math.max(most, longest(r.cells[i]));
+        });
+        var cs = getComputedStyle(th);
+        return Math.ceil(most + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight)) + 1;
+      });
+      if (t.scrollWidth <= room + 1 && need.reduce(function (a, b) { return a + b; }, 0) <= room) return;
+      var names = [], left = room;
+      Array.prototype.forEach.call(heads, function (th, i) { if (th.classList.contains('name')) names.push(i); else left -= need[i]; });
+      var give = need.slice();
+      var all = need.reduce(function (a, b) { return a + b; }, 0);
+      if (!names.length || left <= 0) give = need.map(function (n) { return n * room / all; });
+      else {
+        names.sort(function (a, b) { return need[a] - need[b]; });
+        names.forEach(function (i, k) { give[i] = Math.min(need[i], left / (names.length - k)); left -= give[i]; });
+      }
+      w.classList.add('tight');
+      t.style.tableLayout = 'fixed';
+      Array.prototype.forEach.call(heads, function (th, i) { th.style.width = Math.floor(give[i]) + 'px'; });
+    });
+  }
+  // The width of a cell's longest word on one line (a word ends at a space or after - _ › / \ .), measured.
+  function longest(cell) {
+    var most = 0, walk = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT), range = document.createRange(), n, m;
+    while ((n = walk.nextNode())) {
+      var re = /[^\s\-_›\/\\.]*[\-_›\/\\.]|[^\s\-_›\/\\.]+/g;
+      while ((m = re.exec(n.data))) {
+        if (!m[0]) { re.lastIndex++; continue; }
+        range.setStart(n, m.index);
+        range.setEnd(n, m.index + m[0].length);
+        var wd = 0, rs = range.getClientRects();
+        for (var k = 0; k < rs.length; k++) wd += rs[k].width;
+        most = Math.max(most, wd);
+      }
+    }
+    return most;
+  }
+  window.addEventListener('resize', fit);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit, function () { /* the system font stays */ });
+  if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', fit);
   function line(text) { return h('p', { cls: 'say', role: 'status', text: text }); }
   function back(href, text) { return h('a', { cls: 'btn ghost', href: href, text: text }); }
   function actions() { var d = h('div', { cls: 'actions' }); add(d, Array.prototype.slice.call(arguments)); return d; }
-  function link(href, text) { return h('a', { href: href, text: text }); }
+  function link(href, text) { return h('a', { href: href }, wb(text)); }
 
   // ---- theme ---------------------------------------------------------------------------------------------------
   var themeBtn = document.getElementById('theme');
@@ -313,11 +385,13 @@
     var reg = r.registry || {};
     var total = num(reg.total);
     var open = r.online && !r.busy;
-    var rows = sets.map(function (s) {
+    // A set that cannot run: its reason on its own line under the row, across the whole table.
+    var rows = [];
+    sets.forEach(function (s) {
       var ready = s.ready !== false;
-      var name = ready && open ? link(setHash(email, pc, s.id), s.name) : h('span', { text: s.name });
-      return [[name, ready ? null : h('div', { cls: 'why', text: 'Cannot run from the phone: ' + (s.why || '') })],
-              String(num(s.models)), s.formats || '', s.folder || ''];
+      var name = ready && open ? link(setHash(email, pc, s.id), s.name) : h('span', null, wb(s.name));
+      rows.push([name, String(num(s.models)), s.formats || '', s.folder || '']);
+      if (!ready) rows.push({ full: h('div', { cls: 'why' }, wb('Cannot run from the phone: ' + (s.why || ''))) });
     });
     show(h('h1', { text: r.name }),
       facts('This PC', [['Status', pcStatus(email, r)], ['Revit', (reg.years || []).join(', ')],
@@ -380,15 +454,16 @@
   var STATE_WORDS = { queued: 'Waiting for the PC', claimed: 'Starting the background Revit', running: 'Exporting', done: 'Done', failed: 'Failed',
                       cancelled: 'Cancelled', refused: 'Refused by the PC', lost: 'No word from the PC for 10 minutes', expired: 'Not picked up by the PC in 15 minutes' };
 
-  function stateWords(j, partial) { return withPartial(STATE_WORDS[j.state] || String(j.state || ''), partial); }
-  // "partial" in the line's own words: "2 exported, partial"; after a sentence's full stop "... Nothing was saved, partial".
-  function withPartial(text, partial) { return partial ? text.replace(/\.\s*$/, '') + ', partial' : text; }
+  function stateWords(j) { return STATE_WORDS[j.state] || String(j.state || ''); }
+  // The Result line of a finish: a done job with a model partly exported reads "Partly exported" (the Exporter's words); every
+  // other state its own word (the headline and the Files figure already say what was written).
+  function resultWords(j, partial) { return j.state === 'done' && partial ? 'Partly exported' : stateWords(j); }
 
   // One row per model, in the set's order: Model, Result (the PC's words exactly), Files.
   function modelTable(rows) {
     if (!rows || !rows.length) return null;
     return table('Models', [{ t: 'Model', cls: 'name' }, { t: 'Result', cls: 'result' }, { t: 'Files', cls: 'num' }], rows.map(function (m) {
-      return [h('span', { title: String(m.name || ''), text: String(m.name || '') }), String(m.words || ''), String(num(m.files))];
+      return [h('span', { title: String(m.name || '') }, wb(m.name || '')), String(m.words || ''), String(num(m.files))];
     }));
   }
 
@@ -444,7 +519,7 @@
       h('p', { cls: 'lead mono', text: (j.pc_name || '') + (j.set_name ? ' · ' + j.set_name : '') }),
       h('h1', { text: String(head) }),
       facts('The finish', [
-        ['Result', stateWords(j, s.partial === true)],
+        ['Result', resultWords(j, s.partial === true)],
         s.refusal && s.refusal !== head ? ['Refused', String(s.refusal)] : null,
         ['Files written', String(num(s.files))],
         s.ms ? ['Time taken', duration(s.ms)] : null,
@@ -475,9 +550,10 @@
       rows.length
         ? table('Exports', [{ t: 'When', cls: 'when' }, { t: 'PC and set', cls: 'name' }, { t: 'Result', cls: 'result' }, { t: 'Files', cls: 'num' }], rows.map(function (x) {
           var j = x.j, s = j.summary;
-          var result = s && s.headline ? withPartial(String(s.headline), s.partial === true) : stateWords(j, s && s.partial === true);
+          // The headline as the PC sent it, nothing added; without one, the state's words.
+          var result = s && s.headline ? String(s.headline) : resultWords(j, !!(s && s.partial === true));
           return [link(jobHash(x.email, j.id), dateTime(j.created) || '-'),
-                  [h('div', { text: j.set_name || '' }), h('div', { cls: 'why', text: j.pc_name || '' })], result, s ? String(num(s.files)) : ''];
+                  [h('div', null, wb(j.set_name || '')), h('div', { cls: 'why' }, wb(j.pc_name || ''))], result, s ? String(num(s.files)) : ''];
         }))
         : line('No export yet.'),
       actions(back('#/', 'PCs')));

@@ -75,13 +75,17 @@ h2 { font-size: 16px; font-weight: 700; margin: 22px 0 8px; overflow-wrap: anywh
 /* ---- tables: every list is one ----------------------------------------------------------------- */
 .table-wrap { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; margin: 10px 0 0; }
 table.grid { width: 100%; border-collapse: collapse; font-size: 14px; }
-.grid th, .grid td { text-align: left; vertical-align: top; padding: 9px 10px; overflow-wrap: break-word; }
+/* A cell wraps between words (and at the <wbr> app.js puts after - _ › / \ . in a long name); a word breaks inside only when it
+   alone is wider than its column. Figure columns take only the room their figures need; the name columns share the rest. A table
+   whose words cannot all fit its frame is marked .tight by app.js and may then break inside a word, so nothing is ever cut. */
+.grid th, .grid td { text-align: left; vertical-align: top; padding: 9px 10px; overflow-wrap: break-word; word-break: normal; }
 .grid thead th { font-size: 13px; font-weight: 700; color: var(--muted); background: var(--head); border-bottom: 1px solid var(--line); }
 .grid tbody tr + tr td, .grid tbody tr + tr th { border-top: 1px solid var(--line); }
-.grid .name { overflow-wrap: anywhere; word-break: break-word; min-width: 6.5em; }
-.grid .when { min-width: 5.5em; }
-.grid .result { min-width: 7.5em; }
-.grid .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.grid tbody tr.sub td { border-top: 0; padding-top: 0; }
+.grid .when { min-width: 6em; }
+.grid .num { width: 1%; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tight .grid th, .tight .grid td { overflow-wrap: anywhere; }
+@media (max-width: 420px) { .grid th, .grid td { padding: 9px 8px; } }
 .grid td a { font-weight: 600; }
 .facts th { width: 40%; font-weight: 600; color: var(--muted); }
 .facts td { overflow-wrap: anywhere; }
