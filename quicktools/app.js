@@ -553,13 +553,13 @@
       if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () { copyBtn.textContent = 'Copied'; }, function () { copyBtn.textContent = t; });
       else copyBtn.textContent = t;
     } } }) : null;
-    var head = s.headline || s.refusal || stateWords(j);
+    // a refusal's code word never reaches the screen: with no headline of the PC's, the page's own plain line for the word
+    var head = s.headline || (s.refusal ? (WORDS[s.refusal] || 'Refused by the PC') : stateWords(j));
     return [
       h('p', { cls: 'lead mono', text: (j.pc_name || '') + (j.set_name ? ' · ' + j.set_name : '') }),
       h('h1', { text: String(head) }),
       facts('The finish', [
         ['Result', resultWords(j, s.partial === true, s.stopped === true)],
-        s.refusal && s.refusal !== head ? ['Refused', String(s.refusal)] : null,
         ['Files written', String(num(s.files))],
         s.ms ? ['Time taken', duration(s.ms)] : null,
         ['Finished', dateTime(j.finished || j.updated)],
