@@ -228,9 +228,21 @@
     pc_busy: 'This PC is running another export.',
     day_limit: 'No exports left today.'
   };
+  // A wait in seconds as the page says it: "42 s", "30 min", "8 h 20 min" (never thousands of seconds).
+  function waitWords(sec) {
+    var s = num(sec);
+    if (s < 60) return s + ' s';
+    var m = Math.ceil(s / 60);
+    if (m < 60) return m + ' min';
+    var hrs = Math.floor(m / 60), rest = m % 60;
+    return hrs + ' h' + (rest ? ' ' + rest + ' min' : '');
+  }
   function say(r) {
     if (!r) return WORDS.network;
-    if (r.error === 'rate_limited') return r.wait ? 'One export a minute: the next in ' + num(r.wait) + ' s.' : 'Too many codes for this address in an hour.';
+    // PLAN 40.24 item 107 part 3a: the phone sign-in's own limits (code requests an hour, wrong codes a day) carry their wait.
+    if (r.error === 'rate_limited' && r.limit === 'guesses') return 'Too many wrong codes today: the next try in ' + waitWords(r.wait) + '.';
+    if (r.error === 'rate_limited' && r.limit === 'codes') return r.wait ? 'Too many codes for this address: the next in ' + waitWords(r.wait) + '.' : 'Too many codes for this address in an hour.';
+    if (r.error === 'rate_limited') return r.wait ? 'One export a minute: the next in ' + waitWords(r.wait) + '.' : 'Too many codes for this address in an hour.';
     if (r.error === 'day_limit' && r.max) return num(r.max) + ' exports a day: none left today.';
     if (r.error === 'set_not_ready' && r.detail) return 'Cannot run from the phone: ' + String(r.detail);
     return WORDS[r.error] || ('Refused by the server (' + (r.error || 'unknown') + ').');
@@ -286,9 +298,23 @@
   }
 
   // ---- 1. sign-in ------------------------------------------------------------------------------------------------
+  // PLAN 40.24 item 107 part 3a (review 9): one line for the next sign-in screen (a sign-out the server did not hear).
+  var pending = '';
+  var SIGNED_OUT_HERE = 'Signed out on this phone; the server was not reached.';
+
+  // Sign out (one email, or every phone of it): forgotten on this phone whatever the server answers; when the server was not reached the
+  // sign-in screen says so.
+  async function signOut(action, email) {
+    var r = await call(action, {}, email);
+    forget(email);
+    if (!r || r.error === 'network') { pending = SIGNED_OUT_HERE; go('#/signin'); return; }
+    route();
+  }
+
   function signIn(adding, email0, said) {
     var email = h('input', { type: 'email', autocomplete: 'email', inputmode: 'email', required: true, id: 'email', value: email0 || '' });
-    var err = h('p', { cls: 'say', role: 'alert', text: said || '' });
+    var err = h('p', { cls: 'say', role: 'alert', text: said || pending || '' });
+    pending = '';
     var btn = h('button', { cls: 'btn block', type: 'submit', text: 'Send code' });
     var form = h('form', { cls: 'form', on: { submit: async function (ev) {
       ev.preventDefault();
@@ -367,15 +393,11 @@
       var everywhere = h('button', { cls: 'btn ghost small', type: 'button', text: 'Sign out everywhere', on: { click: async function () {
         if (everywhere.getAttribute('data-armed') !== '1') { everywhere.setAttribute('data-armed', '1'); everywhere.textContent = 'Tap again: every phone of this email'; return; }
         everywhere.disabled = true;
-        await call('r_signout_all', {}, g.email);
-        forget(g.email);
-        route();
+        await signOut('r_signout_all', g.email);
       } } });
       add(out, h('div', { cls: 'actions' },
         h('button', { cls: 'btn ghost small', type: 'button', text: 'Sign out', on: { click: async function () {
-          await call('r_signout', {}, g.email);
-          forget(g.email);
-          route();
+          await signOut('r_signout', g.email);
         } } }), everywhere));
       return out;
     });
