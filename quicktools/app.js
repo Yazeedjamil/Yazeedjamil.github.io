@@ -204,8 +204,9 @@
   // ---- the server's answers, in plain lines (no advice; the way back is a control) --------------------------------
   var WORDS = {
     invalid_email: 'Not an email address.',
-    no_code: 'No code was sent to this address.',
-    bad_code: 'Wrong code.',
+    // PLAN 40.24 item 107 part 3b: the server answers a wrong code and an address never sent one alike (no_code is an older server's).
+    no_code: 'Wrong code for this address.',
+    bad_code: 'Wrong code for this address.',
     too_many_attempts: 'Too many wrong codes.',
     expired_code: 'The code has expired.',
     mail_failed: 'The code could not be mailed.',
@@ -226,7 +227,9 @@
     not_your_pc: 'This PC is not paired with this email.',
     pc_offline: 'This PC is offline: not seen in the last 3 minutes.',
     pc_busy: 'This PC is running another export.',
-    day_limit: 'No exports left today.'
+    day_limit: 'No exports left today.',
+    // part 3b: the PC's refusal when a run of the set is going on it now (its finish carries the PC's own line as the headline)
+    set_running: 'This export set is running on this PC now.'
   };
   // A wait in seconds as the page says it: "42 s", "30 min", "8 h 20 min" (never thousands of seconds).
   function waitWords(sec) {
@@ -487,9 +490,13 @@
                       cancelled: 'Cancelled', refused: 'Refused by the PC', lost: 'No word from the PC for 10 minutes', expired: 'Not picked up by the PC in 15 minutes' };
 
   function stateWords(j) { return STATE_WORDS[j.state] || String(j.state || ''); }
-  // The Result line of a finish: a done job with a model partly exported reads "Partly exported" (the Exporter's words); every
-  // other state its own word (the headline and the Files figure already say what was written).
-  function resultWords(j, partial) { return j.state === 'done' && partial ? 'Partly exported' : stateWords(j); }
+  // The Result line of a finish: a done job with a model partly exported reads "Partly exported" (the Exporter's words); a run the PC
+  // stopped (summary.stopped: its watch, the 12 hours, the memory, the hidden Revit gone) reads "Stopped" (part 3b; a cancel keeps its own
+  // word); every other state its own word (the headline and the Files figure already say what was written).
+  function resultWords(j, partial, stopped) {
+    if (stopped && j.state !== 'cancelled') return 'Stopped';
+    return j.state === 'done' && partial ? 'Partly exported' : stateWords(j);
+  }
 
   // One row per model, in the set's order: Model, Result (the PC's words exactly), Files.
   function modelTable(rows) {
@@ -551,7 +558,7 @@
       h('p', { cls: 'lead mono', text: (j.pc_name || '') + (j.set_name ? ' · ' + j.set_name : '') }),
       h('h1', { text: String(head) }),
       facts('The finish', [
-        ['Result', resultWords(j, s.partial === true)],
+        ['Result', resultWords(j, s.partial === true, s.stopped === true)],
         s.refusal && s.refusal !== head ? ['Refused', String(s.refusal)] : null,
         ['Files written', String(num(s.files))],
         s.ms ? ['Time taken', duration(s.ms)] : null,
@@ -583,7 +590,7 @@
         ? table('Exports', [{ t: 'When', cls: 'when' }, { t: 'PC and set', cls: 'name' }, { t: 'Result', cls: 'result' }, { t: 'Files', cls: 'num' }], rows.map(function (x) {
           var j = x.j, s = j.summary;
           // The headline as the PC sent it, nothing added; without one, the state's words.
-          var result = s && s.headline ? String(s.headline) : resultWords(j, !!(s && s.partial === true));
+          var result = s && s.headline ? String(s.headline) : resultWords(j, !!(s && s.partial === true), !!(s && s.stopped === true));
           var when = whenLines(j.created);
           return [when ? h('a', { href: jobHash(x.email, j.id) }, h('span', { cls: 'ln', text: when[0] }), h('span', { cls: 'ln', text: when[1] }))
                        : link(jobHash(x.email, j.id), '-'),

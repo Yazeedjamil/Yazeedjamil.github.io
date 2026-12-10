@@ -2,7 +2,7 @@
 // opens without a connection and says so; it never touches a call to the server (another origin) and never queues
 // anything. A new version is a new cache name: the next open installs it and drops the old one.
 'use strict';
-var VERSION = 'qt-remote-0.28.0-test-sets-4';   // PLAN 40.24 item 107: the export set page; (2) the sets table at phone width, "Partly exported"; (3) the history's When on two lines; (4) part 3a: a sign-out the server did not hear said plainly, the sign-in limits' waits in hours and minutes
+var VERSION = 'qt-remote-0.28.0-test-sets-5';   // PLAN 40.24 item 107: the export set page; (2) the sets table at phone width, "Partly exported"; (3) the history's When on two lines; (4) part 3a: a sign-out the server did not hear said plainly, the sign-in limits' waits in hours and minutes; (5) part 3b: a stopped run reads Stopped, set_running, one line for a wrong code
 var SHELL = [
   './', './index.html', './app.css', './app.js', './config.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png',
