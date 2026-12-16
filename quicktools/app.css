@@ -103,6 +103,8 @@ table.grid { width: 100%; border-collapse: collapse; font-size: 14px; }
 .btn.ghost { background: var(--surface); color: var(--ink); border-color: var(--line); }
 .btn.small { min-height: 38px; padding: 0 12px; font-size: 13px; }
 .btn.block { width: 100%; margin-top: 12px; }
+/* PLAN 40.24 item 142: a folder's name in the picker - a button that reads as a link (tap to go in). */
+.linkbtn { background: none; border: 0; padding: 4px 0; margin: 0; font: inherit; color: var(--accent-dark); text-decoration: underline; text-align: left; cursor: pointer; min-height: 32px; overflow-wrap: anywhere; }
 .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
 .actions .btn { flex: 1 1 140px; }
 

@@ -1,6 +1,6 @@
 // Quick Tools remote - the phone runs one of a PC's saved export sets (PLAN Section 38; PLAN 40.24 item 107, backend\client-contract.md
 // "Remote export from a phone"). The phone names a PC and a set; the PC runs that set exactly as a scheduled run of it. Nothing else goes
-// from the phone: no model, sheet, profile, folder or setting. The page talks to the Quick Tools server only (config.js, fetch POST
+// from the phone: no model, sheet, profile, path or setting (PLAN 40.24 item 142: a folder chosen for one run goes as the id the PC gave it and folder names). The page talks to the Quick Tools server only (config.js, fetch POST
 // text/plain JSON - no CORS preflight); each email's session comes from the 6-digit code and is kept in this browser's storage (the token
 // only). DOM built with createElement / textContent - no innerHTML anywhere. Words: few, no advice; the PC's own words shown as sent.
 (function () {
@@ -229,8 +229,50 @@
     pc_busy: 'This PC is running another export.',
     day_limit: 'No exports left today.',
     // part 3b: the PC's refusal when a run of the set is going on it now (its finish carries the PC's own line as the headline)
-    set_running: 'This export set is running on this PC now.'
+    set_running: 'This export set is running on this PC now.',
+    // PLAN 40.24 item 142: the folder chosen for one run (the server's and the PC's words, RemoteCheck)
+    bad_folder: 'The PC could not read the chosen folder.',
+    folder_not_offered: 'This PC cannot write this export set into a chosen folder.',
+    folder_gone: 'That folder is no longer one the phone may use.',
+    bad_folder_name: 'A folder name is not a plain folder name.',
+    folder_too_deep: 'More than 6 new folders in one run.',
+    folder_too_long: 'The folder\'s path would be longer than 240 characters.',
+    folder_outside: 'That folder is outside the folders the phone may use.',
+    folder_link: 'A folder on the way is a link to another place.',
+    folder_unreachable: 'That folder cannot be reached on the PC now.',
+    folder_not_made: 'The folder could not be made on the PC.'
   };
+
+  // ---- PLAN 40.24 item 142: a folder name made on the phone --------------------------------------------------------------
+  // The server's and the PC's own rule (backend remoteSubfolderError_, CmdLogic RemoteNames; the shared cases in
+  // tools\BackendCheck\remote-name-cases.json): NFC first; no control or format character; at most 80 characters; no "..", \ / : < > " | ? *;
+  // no space at either end, no dot or space at the end; not a name Windows keeps for itself.
+  var RESERVED = ['CON', 'PRN', 'AUX', 'NUL', 'CONIN$', 'CONOUT$',
+    'COM0', 'COM1', 'COM2', 'COM3', 'COM4', 'COM5', 'COM6', 'COM7', 'COM8', 'COM9', 'COM\u00b9', 'COM\u00b2', 'COM\u00b3',
+    'LPT0', 'LPT1', 'LPT2', 'LPT3', 'LPT4', 'LPT5', 'LPT6', 'LPT7', 'LPT8', 'LPT9', 'LPT\u00b9', 'LPT\u00b2', 'LPT\u00b3'];
+  var CONTROL_RX = /[\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u08e2\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u206f\ufeff\ufff9-\ufffb]|\ud804[\udcbd\udccd]|\ud80d[\udc30-\udc3f]|\ud82f[\udca0-\udca3]|\ud834[\udd73-\udd7a]|\udb40[\udc01\udc20-\udc7f]/;
+  function nfc(s) { try { return String(s || '').normalize('NFC'); } catch (e) { return String(s || ''); } }
+  function plainNameError(s) {
+    s = nfc(s);
+    if (!s) return 'spaces';
+    if (CONTROL_RX.test(s)) return 'control';
+    if (s.trim() !== s) return 'spaces';
+    if (s.indexOf('..') >= 0) return 'dots';
+    if (/[\\\/]/.test(s)) return 'separator';
+    if (s.indexOf(':') >= 0) return 'drive';
+    if (/[<>"|?*]/.test(s)) return 'character';
+    if (/[. ]$/.test(s)) return 'trailing';
+    if (RESERVED.indexOf(s.split('.')[0].toUpperCase().trim()) >= 0) return 'reserved';
+    return '';
+  }
+  function folderNameError(s) { s = nfc(s); if (!s) return ''; if (s.length > 80) return 'too_long'; return plainNameError(s); }
+  window.QT_RULES = { folderNameError: folderNameError };   // PhoneCheck runs the shared case list through it
+  var NAME_WORDS = {
+    too_long: 'At most 80 characters.', spaces: 'No space at the start or the end.', control: 'No tabs or line breaks.',
+    dots: 'No "..".', separator: 'One folder only: no \\ or /.', drive: 'No ":".', character: 'No < > " | ? *.',
+    trailing: 'It cannot end with a dot or a space.', reserved: 'Windows keeps that name for itself.'
+  };
+  var NEW_MAX = 6, NAMES_MAX = 10;   // the PC's limits (CmdLogic RemoteOut): new folders in one run, names below a folder
   // A wait in seconds as the page says it: "42 s", "30 min", "8 h 20 min" (never thousands of seconds).
   function waitWords(sec) {
     var s = num(sec);
@@ -248,6 +290,7 @@
     if (r.error === 'rate_limited') return r.wait ? 'One export a minute: the next in ' + waitWords(r.wait) + '.' : 'Too many codes for this address in an hour.';
     if (r.error === 'day_limit' && r.max) return num(r.max) + ' exports a day: none left today.';
     if (r.error === 'set_not_ready' && r.detail) return 'Cannot run from the phone: ' + String(r.detail);
+    if (r.error === 'bad_folder_name' && NAME_WORDS[r.detail]) return WORDS.bad_folder_name + ' ' + NAME_WORDS[r.detail];
     return WORDS[r.error] || ('Refused by the server (' + (r.error || 'unknown') + ').');
   }
   // Refusals of r_job_new that a second press would not change: the Export control goes, Back stays.
@@ -450,14 +493,21 @@
     var will = Math.max(0, models - left.length);
     var ready = s.ready !== false;
     var known = r.registry && r.registry.at ? dateTime(r.registry.at) : '';
+    // PLAN 40.24 item 142: a folder for this run only, offered when the server lists the PC's folders (an older server does not) AND the set
+    // says its Revit's Quick Tools honours a chosen folder (`pick`). No choice = the set's own folder, as before; the saved set never changes.
+    var folders = Array.isArray(r.folders) ? r.folders : null;
+    var canPick = !!(folders && folders.length && s.pick === true && ready && r.online && !r.busy);
+    var choice = null;   // { root, names, label, fresh: names made on the phone (made on the PC when the run starts) }
 
     var err = line('');
     var mail = h('input', { type: 'checkbox', id: 'mail', checked: true });
     var exportBtn = h('button', { cls: 'btn', type: 'button', text: 'Export', on: { click: async function () {
       exportBtn.disabled = true;
       err.textContent = '';
-      // The phone sends the set only (client-contract.md): kind, pc, set, mail.
-      var res = await call('r_job_new', { job: { kind: 'set', pc: pc, set: s.id, mail: !!mail.checked } }, email);
+      // The phone sends the set only (client-contract.md): kind, pc, set, mail - and, when one was chosen, the folder (its id and names).
+      var job = { kind: 'set', pc: pc, set: s.id, mail: !!mail.checked };
+      if (choice) job.out = { root: choice.root, names: choice.names.slice() };
+      var res = await call('r_job_new', { job: job }, email);
       if (res.ok) return go(jobHash(email, res.job));
       err.textContent = say(res);
       if (FINAL.indexOf(res.error) >= 0) { runBox.hidden = true; }
@@ -470,18 +520,110 @@
     var blocked = !ready ? 'Cannot run from the phone: ' + (s.why || '')
                 : !r.online ? 'This PC is offline: last seen ' + (dateTime(r.last_seen) || 'never') + '.'
                 : r.busy ? null : '';
-    show(h('p', { cls: 'lead mono', text: r.name }),
-      h('h1', { text: s.name }),
-      h('p', { cls: 'figure' }, h('b', { text: will + ' of ' + models }), ' models will be exported'),
-      facts('The set', [['Models', String(models)], ['Formats', s.formats || ''], ['Folder', s.folder || ''], ['Revit', s.year || '']]),
-      left.length ? [h('h2', { text: 'Left out' }),
-        h('p', { cls: 'muted small', text: known ? 'As the PC listed it, ' + known + '.' : 'As the PC last listed it.' }),
-        table('Left out', [{ t: 'Model', cls: 'name' }, { t: 'Reason' }], left.map(function (x) { return [String(x[0] || ''), String(x[1] || '')]; }))] : null,
-      blocked ? line(blocked) : null,
-      r.busy ? h('p', { cls: 'say' }, 'This PC is running another export: ', link(jobHash(email, r.busy), 'the run'), '.') : null,
-      ready && r.online && !r.busy ? runBox : null,
-      err,
-      actions(toSets));
+    function drawSet() {
+      var folderCell = choice ? choice.label : (s.folder || '');
+      var change = canPick ? h('div', { cls: 'actions' },
+        h('button', { cls: 'btn ghost small', type: 'button', text: 'Change folder', on: { click: function () { drawPicker(choice ? choice.root : '', choice ? choice.names.slice() : [], choice ? choice.fresh.slice() : []); } } }),
+        choice ? h('button', { cls: 'btn ghost small', type: 'button', text: 'Use the set\'s own folder', on: { click: function () { choice = null; drawSet(); } } }) : null) : null;
+      show(h('p', { cls: 'lead mono', text: r.name }),
+        h('h1', { text: s.name }),
+        h('p', { cls: 'figure' }, h('b', { text: will + ' of ' + models }), ' models will be exported'),
+        facts('The set', [['Models', String(models)], ['Formats', s.formats || ''], ['Folder', folderCell],
+          choice && choice.fresh.length ? ['New folders', choice.fresh.join(', ') + ' (made on the PC when the export starts)'] : null,
+          ['Revit', s.year || '']]),
+        change,
+        choice ? h('p', { cls: 'muted small', text: 'This export only. The saved set keeps its own folder.' }) : null,
+        left.length ? [h('h2', { text: 'Left out' }),
+          h('p', { cls: 'muted small', text: known ? 'As the PC listed it, ' + known + '.' : 'As the PC last listed it.' }),
+          table('Left out', [{ t: 'Model', cls: 'name' }, { t: 'Reason' }], left.map(function (x) { return [String(x[0] || ''), String(x[1] || '')]; }))] : null,
+        blocked ? line(blocked) : null,
+        r.busy ? h('p', { cls: 'say' }, 'This PC is running another export: ', link(jobHash(email, r.busy), 'the run'), '.') : null,
+        ready && r.online && !r.busy ? runBox : null,
+        err,
+        actions(toSets));
+    }
+
+    // The picker: the folders the phone may use (the set's own first), then inside one: its folders by name, Up, New folder, Use this folder.
+    // `names` the path below the chosen folder; `fresh` the names made here (not on the PC yet).
+    function drawPicker(rootId, names, fresh) {
+      var toSet = h('button', { cls: 'btn ghost', type: 'button', text: 'Back to the set', on: { click: drawSet } });
+      if (!rootId) {
+        var list = folders.slice().sort(function (a, b) { return (b.id === s.root ? 1 : 0) - (a.id === s.root ? 1 : 0); });
+        return show(h('p', { cls: 'lead mono', text: s.name }), h('h1', { text: 'Folder' }),
+          table('Folders the phone may use', [{ t: 'Folder', cls: 'name' }, { t: '' }], list.map(function (f) {
+            var name = f.reach !== false
+              ? h('button', { cls: 'linkbtn', type: 'button', on: { click: function () { drawPicker(f.id, [], []); } } }, wb(f.label))
+              : h('span', null, wb(f.label));
+            return [name, f.reach === false ? 'Not reachable on the PC' : (f.id === s.root ? 'The set\'s folder' : '')];
+          })),
+          actions(toSet));
+      }
+      var root = folders.filter(function (f) { return f.id === rootId; })[0];
+      if (!root) return drawPicker('', [], []);
+      // The node where we are: the PC's names, then the names made here.
+      var level = root.tree || [], node = null, more = !!root.more, listed = true;
+      names.forEach(function (n) {
+        if (!listed) return;
+        var hit = (level || []).filter(function (x) { return x.n.toLowerCase() === n.toLowerCase(); })[0];
+        if (!hit) { listed = false; level = []; more = false; return; }
+        node = hit; level = hit.c || []; more = !!hit.more;
+      });
+      var here = level.map(function (x) { return x.n; });
+      fresh.forEach(function (f) {
+        var at = f.split('\u0000');
+        if (at.length === names.length + 1 && at.slice(0, -1).join('\u0000').toLowerCase() === names.join('\u0000').toLowerCase()
+            && here.every(function (x) { return x.toLowerCase() !== at[at.length - 1].toLowerCase(); })) here.push(at[at.length - 1]);
+      });
+      here.sort(function (a, b) { return a.toLowerCase() < b.toLowerCase() ? -1 : a.toLowerCase() > b.toLowerCase() ? 1 : 0; });
+      var isFresh = function (path) { return fresh.some(function (f) { return f.toLowerCase() === path.join('\u0000').toLowerCase(); }); };
+      var newCount = function (path) { var n = 0; for (var i = 1; i <= path.length; i++) if (isFresh(path.slice(0, i))) n++; return n; };
+      var label = [root.label].concat(names).join(' › ');
+      var input = h('input', { type: 'text', id: 'newfolder', autocomplete: 'off', maxlength: '120', 'aria-label': 'New folder' });
+      var hint = h('p', { cls: 'say', role: 'status' });
+      var makeBtn = h('button', { cls: 'btn ghost small', type: 'button', text: 'New folder', disabled: true });
+      var full = names.length >= NAMES_MAX || newCount(names) >= NEW_MAX;
+      function check() {
+        var v = nfc(input.value);
+        var e = v ? folderNameError(v) : '';
+        var there = here.filter(function (x) { return x.toLowerCase() === v.toLowerCase(); })[0];
+        hint.textContent = e ? NAME_WORDS[e] : there ? 'That folder is there: it opens.' : '';
+        makeBtn.disabled = !v || !!e;
+        return { v: v, e: e, there: there };
+      }
+      input.addEventListener('input', check);
+      makeBtn.addEventListener('click', function () {
+        var c = check();
+        if (!c.v || c.e) return;
+        if (c.there) return drawPicker(rootId, names.concat([c.there]), fresh);
+        var path = names.concat([c.v]);
+        drawPicker(rootId, path, fresh.concat([path.join('\u0000')]));
+      });
+      var up = h('button', { cls: 'btn ghost small', type: 'button', text: 'Up', on: { click: function () {
+        if (!names.length) return drawPicker('', [], []);
+        drawPicker(rootId, names.slice(0, -1), fresh);   // a folder made here stays listed, marked New
+      } } });
+      var use = h('button', { cls: 'btn', type: 'button', text: 'Use this folder', on: { click: function () {
+        var made = [];
+        for (var i = 1; i <= names.length; i++) if (isFresh(names.slice(0, i))) made.push(names[i - 1]);
+        choice = { root: rootId, names: names.slice(), label: label, fresh: made };
+        if (!names.length && rootId === s.root) choice = null;   // the set's own folder itself: no choice to send
+        drawSet();
+      } } });
+      show(h('p', { cls: 'lead mono', text: s.name }), h('h1', { text: 'Folder' }),
+        facts('Where', [['In', label], newCount(names) ? ['New', names.filter(function (n, i) { return isFresh(names.slice(0, i + 1)); }).join(', ') + ' (made on the PC when the export starts)'] : null]),
+        actions(up, use),
+        here.length
+          ? table('Folders in ' + label, [{ t: 'Folder', cls: 'name' }, { t: '' }], here.map(function (n) {
+            var path = names.concat([n]);
+            return [h('button', { cls: 'linkbtn', type: 'button', on: { click: function () { drawPicker(rootId, path, fresh); } } }, wb(n)), isFresh(path) ? 'New' : ''];
+          }))
+          : line(listed ? 'No folder in it.' : 'No folder in it yet.'),
+        more ? h('p', { cls: 'muted small', text: 'More folders on the PC are not shown here.' }) : null,
+        full ? line(names.length >= NAMES_MAX ? 'No deeper folder from the phone.' : 'At most ' + NEW_MAX + ' new folders in one export.')
+             : h('div', { cls: 'run-box' }, h('label', { cls: 'field', for: 'newfolder' }, h('span', { text: 'New folder' }), input), hint, actions(makeBtn)),
+        actions(toSet));
+    }
+    drawSet();
   }
 
   // ---- 5, 6. a job: the run, then the finish --------------------------------------------------------------------------
@@ -526,16 +668,22 @@
       cancel.textContent = res.ok ? 'Cancelling' : say(res);
       route();
     });
-    var head = j.state === 'running' && pr.headline ? String(pr.headline) : stateWords(j);
+    // PLAN 40.24 item 142 (his "its frozen": "Exporting, 0 %, starting" for 5 minutes): until the background Revit has started the set's
+    // first model (no row yet, the PC's own "starting" stage), the run says the background Revit is starting and how long it has waited.
+    var starting = j.state === 'claimed' || (j.state === 'running' && !(pr.models && pr.models.length) && !num(pr.percent) && (!pr.stage || pr.stage === 'starting'));
+    var since = Date.parse(j.claimed || j.created || '') || 0;
+    var head = starting ? STATE_WORDS.claimed : j.state === 'running' && pr.headline ? String(pr.headline) : stateWords(j);
     return [
       h('p', { cls: 'lead mono', text: (j.pc_name || '') + (j.set_name ? ' · ' + j.set_name : '') }),
       h('h1', { text: head }),
       facts('The run', [
-        ['Status', stateWords(j) + (j.cancel ? ', cancelling' : '')],
-        j.state === 'running' || j.state === 'lost' ? ['Done', pct + ' %'] : null,
-        pr.stage ? ['Stage', String(pr.stage)] : null,
-        j.state === 'running' || j.state === 'lost' ? ['Files', String(num(pr.files))] : null,
+        ['Status', (starting ? STATE_WORDS.claimed : stateWords(j)) + (j.cancel ? ', cancelling' : '')],
+        starting && since ? ['Waiting', waitWords((Date.now() - since) / 1000)] : null,
+        !starting && (j.state === 'running' || j.state === 'lost') ? ['Done', pct + ' %'] : null,
+        pr.stage && !starting ? ['Stage', String(pr.stage)] : null,
+        !starting && (j.state === 'running' || j.state === 'lost') ? ['Files', String(num(pr.files))] : null,
         ['Models', String(num(j.models))],
+        j.folder ? ['Folder', String(j.folder)] : null,
         ['Started', dateTime(j.created)],
         ['Last word from the PC', dateTime(j.updated)]]),
       modelTable(pr.models),
@@ -563,7 +711,7 @@
         ['Files written', String(num(s.files))],
         s.ms ? ['Time taken', duration(s.ms)] : null,
         ['Finished', dateTime(j.finished || j.updated)],
-        ['Folder', s.folder || ''],
+        ['Folder', s.folder || j.folder || ''],
         ['Report', s.report || ''],
         od ? ['OneDrive', h('span', { cls: 'mono', text: String(od.path) })] : null]),
       od ? h('div', { cls: 'actions' }, odWeb ? h('a', { cls: 'btn small', href: odWeb, target: '_blank', rel: 'noopener noreferrer', text: 'Open in OneDrive' }) : null, copyBtn) : null,
@@ -594,7 +742,9 @@
           var when = whenLines(j.created);
           return [when ? h('a', { href: jobHash(x.email, j.id) }, h('span', { cls: 'ln', text: when[0] }), h('span', { cls: 'ln', text: when[1] }))
                        : link(jobHash(x.email, j.id), '-'),
-                  [h('div', null, wb(j.set_name || '')), h('div', { cls: 'why' }, wb(j.pc_name || ''))], result, s ? String(num(s.files)) : ''];
+                  // PLAN 40.24 item 142: the folder the run wrote into, under the PC.
+                  [h('div', null, wb(j.set_name || '')), h('div', { cls: 'why' }, wb(j.pc_name || '')), j.folder ? h('div', { cls: 'why' }, wb(String(j.folder))) : null],
+                  result, s ? String(num(s.files)) : ''];
         }))
         : line('No export yet.'),
       actions(back('#/', 'PCs')));
