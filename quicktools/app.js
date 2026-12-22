@@ -601,7 +601,7 @@
         actions(toSets)]));
     }
 
-    // The picker: the folders the phone may use (the set's own first), then inside one: its folders by name, Up, New folder, Use this folder.
+    // The picker: the folders the phone may use (the set's own first), then inside one: its folders by name, the way back, New folder, Use this folder.
     // `names` the path below the chosen folder; `fresh` the names made here (not on the PC yet).
     function drawPicker(rootId, names, fresh) {
       var toSet = h('button', { cls: 'btn quiet', type: 'button', text: 'Back to the set', on: { click: drawSet } });
@@ -656,7 +656,9 @@
         var path = names.concat([c.v]);
         drawPicker(rootId, path, fresh.concat([path.join('\u0000')]));
       });
-      var up = h('button', { cls: 'btn ghost small', type: 'button', text: 'Up', on: { click: function () {
+      // The way back says where it goes ("Up" was not understood): the folder above by name, or the list of folders the phone may use.
+      var above = names.length > 1 ? names[names.length - 2] : names.length ? String(root.label || '').split(' \u203a ').pop() : '';
+      var up = h('button', { cls: 'btn ghost small', type: 'button', text: above ? 'Back to ' + above : 'All folders', on: { click: function () {
         if (!names.length) return drawPicker('', [], []);
         drawPicker(rootId, names.slice(0, -1), fresh);   // a folder made here stays listed, marked New
       } } });
