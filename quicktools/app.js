@@ -728,12 +728,12 @@
     return j.state === 'done' && partial ? 'Partly exported' : stateWords(j);
   }
   // The PC's totals line without its zero counts: "1 exported, 0 left out" reads "1 exported", "0 exported, 0 left out, 1 failed" reads
-  // "1 failed". The other counts ("1 unchanged", "1 with sheets not written") and any line after ": " stay as sent; all zero: as sent.
+  // "1 failed". The other counts ("1 unchanged", "1 with sheets not written") and any line after ": " stay as sent; all zero: "Nothing exported".
   function totals(headline) {
     var s = String(headline || ''), at = s.indexOf(': ');
     var counts = at < 0 ? s : s.slice(0, at);
     var kept = counts.split(', ').filter(function (p) { return !/^0 (exported|unchanged|left out|failed)$/.test(p); });
-    return kept.length ? kept.join(', ') + (at < 0 ? '' : s.slice(at)) : s;
+    return (kept.length ? kept.join(', ') : 'Nothing exported') + (at < 0 ? '' : s.slice(at));
   }
 
   // One row per model, in the set's order: Model, Result (the PC's words exactly), Files. In a run the model in hand stands out and the
@@ -759,8 +759,11 @@
     out.done = run.filter(function (m) { return OVER.indexOf(m.state) >= 0; }).length;
     out.of = out.done ? run.length : 0;
     if (j.state === 'lost') return withCancel();
-    var now = run.filter(function (m) { return IN_HAND.indexOf(m.state) >= 0; })[0];
-    if (now) {
+    var hand = run.filter(function (m) { return IN_HAND.indexOf(m.state) >= 0; }), now = hand[0];
+    if (hand.length > 1) {
+      // more models at once: the headline counts them and the table says each one's own words (the PC's stage is only one model's)
+      out.head = (hand.some(function (m) { return m.state === 'exporting'; }) ? 'Exporting ' : 'Opening ') + hand.length + ' models at once';
+    } else if (now) {
       out.head = (now.state === 'opening' ? 'Opening' : 'Exporting') + (run.length > 1 ? ' ' + (run.indexOf(now) + 1) + ' of ' + run.length : '');
       out.model = String(now.name || '');
       // "Opening model 1 of 2 (worksets and links)" says the headline again
