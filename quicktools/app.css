@@ -77,8 +77,8 @@ a { color: var(--accent-dark); text-underline-offset: 3px; text-decoration-thick
 .main > .areas { max-width: none; }
 
 /* ---- type ------------------------------------------------------------------------------------ */
-h1 { font-size: 28px; line-height: 1.18; font-weight: 800; letter-spacing: -.02em; margin: 0 0 14px; overflow-wrap: anywhere; text-wrap: balance; }
-h2 { font-size: 16px; line-height: 1.35; font-weight: 600; margin: 32px 0 4px; overflow-wrap: anywhere; }
+h1 { font-size: 20px; line-height: 1.3; font-weight: 600; letter-spacing: -.01em; margin: 0 0 14px; overflow-wrap: anywhere; text-wrap: balance; }
+h2 { font-size: 15px; line-height: 1.35; font-weight: 600; margin: 32px 0 4px; overflow-wrap: anywhere; }
 h2.mono { font-size: 14px; font-weight: 400; }
 p { margin: 0; }
 .lead { color: var(--muted); margin: 0 0 6px; overflow-wrap: anywhere; }
@@ -157,7 +157,7 @@ input.code-input { font-family: var(--mono); font-size: 26px; letter-spacing: .3
 .check input { width: 22px; height: 22px; accent-color: var(--accent); flex: none; margin: 0; }
 
 /* ---- the run: the state, the model in hand, the bar, the times --------------------------------- */
-.now-model { font-size: 17px; line-height: 1.35; font-weight: 600; margin-top: -4px; overflow-wrap: anywhere; }
+.now-model { font-size: 15px; line-height: 1.4; margin-top: -6px; overflow-wrap: anywhere; }
 .stage { color: var(--muted); font-size: 14px; margin-top: 2px; overflow-wrap: anywhere; }
 .now-model:empty, .stage:empty { display: none; }
 .progress { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; margin: 18px 0 8px; }
@@ -191,7 +191,7 @@ input.code-input { font-family: var(--mono); font-size: 26px; letter-spacing: .3
 }
 /* Two areas: the state, its figures and the controls at the left; the models at the right. */
 @media (min-width: 900px) {
-  h1 { font-size: 30px; }
+  h1 { font-size: 22px; }
   .areas {
     display: grid; grid-template-columns: 360px minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: 64px;
     grid-template-areas: "first list" "rest list";
