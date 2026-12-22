@@ -46,20 +46,31 @@ a { color: var(--accent-dark); text-underline-offset: 3px; text-decoration-thick
 
 /* ---- the frame ------------------------------------------------------------------------------- */
 .app { min-height: 100vh; display: flex; flex-direction: column; }
-.bar, .main { width: 100%; max-width: 1080px; margin: 0 auto; }
+.bar-in, .main { width: 100%; max-width: 1080px; margin: 0 auto; }
 .bar {
-  position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between;
-  padding: calc(env(safe-area-inset-top, 0px) + 8px) var(--gutter) 8px; background: var(--canvas);
+  position: sticky; top: 0; z-index: 5; width: 100%; padding-top: env(safe-area-inset-top, 0px);
+  background: var(--surface); border-bottom: 1px solid var(--line);
 }
-.brand { display: flex; align-items: center; gap: 8px; text-decoration: none; color: var(--ink); font-weight: 600; min-height: 44px; }
-.brand img { border-radius: 6px; }
-.brand-sub { font-weight: 400; color: var(--muted); }
-.bar-end { display: flex; gap: 6px; }
+.bar-in { display: flex; align-items: stretch; justify-content: space-between; height: 56px; padding: 0 var(--gutter); }
+.brand { display: flex; align-items: center; text-decoration: none; color: var(--ink); white-space: nowrap; }
+.brand img { border-radius: 6px; margin-right: 10px; }
+.brand-name { font-size: 16px; font-weight: 700; letter-spacing: -.01em; }
+.brand-sub { display: none; margin-left: 12px; padding-left: 12px; border-left: 1px solid var(--edge); line-height: 20px; font-size: 14px; color: var(--muted); }
+.bar-end { display: flex; align-items: stretch; }
+.nav { display: flex; gap: 20px; }
+/* the page he is on: ink, with the accent line on the header's own edge */
+.nav a {
+  display: flex; align-items: center; min-width: 32px; justify-content: center; margin-bottom: -1px; padding-top: 2px;
+  border-bottom: 2px solid transparent; color: var(--muted); font-size: 14px; font-weight: 600; text-decoration: none;
+}
+.nav a:hover { color: var(--ink); }
+.nav a[aria-current] { color: var(--ink); border-bottom-color: var(--accent); }
 .icon-btn {
-  min-width: 44px; height: 44px; border: 0; border-radius: var(--radius); background: none; color: var(--muted);
-  cursor: pointer; display: inline-flex; align-items: center; justify-content: flex-end; padding: 0; font-size: 13px; font-weight: 600;
+  align-self: center; width: 44px; height: 44px; margin: 0 -12px 0 8px; border: 0; border-radius: var(--radius); background: none; color: var(--muted);
+  cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 0;
 }
 .icon-btn:hover { color: var(--ink); }
+.icon-btn svg { width: 20px; height: 20px; }
 .offline { width: 100%; background: var(--head); padding: 10px var(--gutter); font-size: 14px; font-weight: 600; text-align: center; }
 .main { flex: 1; padding: 12px var(--gutter) calc(env(safe-area-inset-bottom, 0px) + 40px); outline: none; }
 .main > * { max-width: 720px; }
@@ -170,6 +181,10 @@ input.code-input { font-family: var(--mono); font-size: 26px; letter-spacing: .3
 @media (min-width: 640px) {
   :root { --gutter: 24px; }
   .main { padding-top: 24px; }
+  .bar-in { height: 60px; }
+  .brand-sub { display: block; }
+  .nav { gap: 28px; }
+  .icon-btn { margin-left: 16px; }
   .actions .btn, .actions .btn.quiet, .actions .btn.small { flex: 0 0 auto; }
   .actions .btn:not([hidden]) + .btn.quiet { margin-left: 12px; }
   .grid th, .grid td { padding: 11px 12px; }

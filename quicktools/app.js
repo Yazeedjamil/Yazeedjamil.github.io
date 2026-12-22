@@ -182,11 +182,30 @@
   // ---- theme ---------------------------------------------------------------------------------------------------
   var themeBtn = document.getElementById('theme');
   var THEMES = ['auto', 'light', 'dark'];
+  // A sun, a moon, or a half-filled disc for "as this device"; the word is in the button's tip and label.
+  function themeIcon(t) {
+    var NS = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(NS, 'svg');
+    var set = function (n, a) { Object.keys(a).forEach(function (k) { n.setAttribute(k, a[k]); }); return n; };
+    var put = function (tag, a) { svg.appendChild(set(document.createElementNS(NS, tag), a)); };
+    set(svg, { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.8', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' });
+    if (t === 'light') {
+      put('circle', { cx: 12, cy: 12, r: 4 });
+      put('path', { d: 'M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4' });
+    } else if (t === 'dark') put('path', { d: 'M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z' });
+    else {
+      put('circle', { cx: 12, cy: 12, r: 8.5 });
+      put('path', { d: 'M12 3.5a8.5 8.5 0 0 1 0 17z', fill: 'currentColor' });
+    }
+    return svg;
+  }
   function applyTheme(t) {
     if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
     else document.documentElement.removeAttribute('data-theme');
-    themeBtn.textContent = t === 'light' ? 'Light' : t === 'dark' ? 'Dark' : 'Auto';
-    themeBtn.setAttribute('aria-label', 'Theme: ' + themeBtn.textContent);
+    var word = t === 'light' ? 'Light' : t === 'dark' ? 'Dark' : 'Auto (as this device)';
+    themeBtn.replaceChildren(themeIcon(t));
+    themeBtn.title = 'Theme: ' + word;
+    themeBtn.setAttribute('aria-label', 'Theme: ' + word);
   }
   var theme = load(STORE_THEME, 'auto');
   applyTheme(theme);
@@ -349,6 +368,7 @@
     turn++;
     if (kept && kept.at !== location.hash) kept = null;
     var parts = (location.hash || '#/').replace(/^#\/?/, '').split('/').map(decodeURIComponent);
+    markNav(parts[0]);
     if (!CFG.exec) return notSetUp();
     if (parts[0] === 'signin' || sessions().length === 0) return signIn(parts[0] === 'signin' && sessions().length > 0);
     if (parts[0] === 'pc' && parts[1] && parts[2]) return pcView(parts[1], parts[2]);
@@ -356,6 +376,16 @@
     if (parts[0] === 'job' && parts[1] && parts[2]) return jobView(parts[1], parts[2]);
     if (parts[0] === 'history') return history();
     return home();
+  }
+
+  // The header's links: there once an email is signed in. PCs stands for a PC, its sets and its run too.
+  function markNav(page) {
+    var nav = document.getElementById('nav');
+    nav.hidden = !CFG.exec || sessions().length === 0;
+    var at = page === 'history' ? 'history' : page === 'signin' ? '' : 'pcs';
+    Array.prototype.forEach.call(nav.querySelectorAll('a'), function (a) {
+      if (a.getAttribute('data-page') === at) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    });
   }
 
   function notSetUp() {
