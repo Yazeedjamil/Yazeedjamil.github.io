@@ -326,6 +326,7 @@
   var KEEPS = ['busy', 'rate_limited', 'bad_folder', 'folder_not_offered', 'folder_gone', 'bad_folder_name', 'folder_too_deep', 'folder_unreachable'];
 
   // `ms`: give the call up after that time (only Export asks for it).
+  var pending = 0;   // calls to the server with no answer yet: the page never opens again over one (renew)
   async function call(action, body, email, ms) {
     if (!CFG.exec) return { ok: false, error: 'not_set_up' };
     var payload = Object.assign({ action: action }, body || {});
@@ -337,6 +338,7 @@
     var res, late = false;
     var stop = ms && window.AbortController ? new AbortController() : null;
     var giveUp = stop ? setTimeout(function () { late = true; stop.abort(); }, ms) : null;
+    pending++;
     try {
       var r = await fetch(CFG.exec, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload), redirect: 'follow', cache: 'no-store', signal: stop ? stop.signal : undefined });
       res = await r.json();
@@ -346,6 +348,7 @@
       setOnline(false);
       return { ok: false, error: 'network' };
     } finally {
+      pending--;
       clearTimeout(giveUp);
     }
     if (res && !res.ok && (res.error === 'bad_session' || res.error === 'revoked') && email) forget(email);
@@ -957,7 +960,24 @@
 
   // ---- start -------------------------------------------------------------------------------------------------------
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () { /* the page works without it */ }); });
+    // A page left open takes a new version by itself: it asks for one when it is looked at again and every 10 minutes; once the new service
+    // worker has taken over, the page opens again on the page it is on - only on PCs, a run or History (nothing typed or chosen is lost),
+    // and never over a call without its answer.
+    var had = !!navigator.serviceWorker.controller, fresh = false;
+    var renew = function () {
+      if (!fresh || pending || !/^(#\/?|#\/history|#\/job\/.*)?$/.test(location.hash) || document.querySelector('main input')) return;
+      fresh = false;
+      location.reload();
+    };
+    navigator.serviceWorker.addEventListener('controllerchange', function () { if (had) { fresh = true; renew(); } had = true; });
+    setInterval(renew, 2000);
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.js').then(function (reg) {
+        var look = function () { if (navigator.onLine !== false) reg.update().catch(function () { /* asked again later */ }); };
+        setInterval(look, 600000);
+        document.addEventListener('visibilitychange', function () { if (!document.hidden) look(); });
+      }).catch(function () { /* the page works without it */ });
+    });
   }
   route();
 })();
